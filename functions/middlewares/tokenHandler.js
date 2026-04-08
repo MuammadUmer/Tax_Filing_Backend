@@ -1,0 +1,58 @@
+const path = require("path");
+const jwt = require("jsonwebtoken");
+const schemaController = require("../schema/tokengeneration.schemas");
+require("dotenv").config({ path: path.join(__dirname, "../private/.env") });
+var admin = require("firebase-admin");
+// const { OAuth2Client } = require('google-auth-library');
+// const client = new OAuth2Client(process.env.WEB_CLIENT_ID);
+exports.authenticateToken = (req, res, next) => {
+    const authHeader = req.headers["authorization"];
+    const token = authHeader && authHeader.split(" ")[1];
+    if (token == null) return res.status(401).send({
+        stutus: 401, message: "Unauthorized"
+    });
+    jwt.verify(token, process.env.TOKEN_SECRET, (err, user) => {
+        // console.log("err iside validation",err)
+        // console.log("user iside validation",user)
+        if (err) return res.status(403).send({ stutus: 403, message: "Forbidden" });
+        req.user = user;
+
+        next();
+    });
+};
+exports.authenticateTokenForProvider = (req, res, next) => {
+    const authHeader = req.headers["authorization"];
+    const token = authHeader && authHeader.split(" ")[1];
+    if (token == null)
+        return res.status(403).send({ stutus: 403, message: "Forbidden" });
+    admin.auth().verifyIdToken(token).then(response => {
+        next();
+    }).catch(response => {
+        return res.status(403).send({ stutus: 403, message: "Forbidden", error: response });
+    })
+
+};
+
+exports.generateToken = (userData) => {
+    const checkData = schemaController.loginResponseSchema.validate(userData, { allowUnknown: true, stripUnknown: true });
+    // console.log(checkData)
+    if (checkData.error) {
+        console.log("Some serious issue in generating token, please check the user Data");
+        return "System internal error, please be patience it will be resolved within 20 minutes";
+    } else {
+        checkData.value.TOKEN_SECRET = jwt.sign(checkData.value, process.env.TOKEN_SECRET, { expiresIn: "180000000000000s" });
+        return checkData.value;
+    }
+};
+exports.generateTokenForGoogle = (userData) => {
+    const checkData = schemaController.loginByGoogleSchema.validate(userData, { allowUnknown: true, stripUnknown: true });
+    // console.log(checkData)
+    if (checkData.error) {
+        console.log("Some serious issue in generating token, please check the user Data");
+        return "System internal error, please be patience it will be resolved within 20 minutes";
+    } else {
+        checkData.value.TOKEN_SECRET = jwt.sign(checkData.value, process.env.TOKEN_SECRET, { expiresIn: "180000000000000s" });
+        return checkData.value;
+    }
+};
+
